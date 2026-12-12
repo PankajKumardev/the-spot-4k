@@ -1,0 +1,116 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <meta name="theme-color" content="#060509">
+  <meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; img-src 'none'; media-src 'none'; connect-src 'none'">
+  <title>The Spot · Interactive ink study</title>
+  <style>
+    * { box-sizing: border-box; }
+    [hidden] { display: none !important; }
+    html { color-scheme: dark; background: #060509; color: #fff; }
+    body {
+      margin: 0; height: 100vh; height: 100dvh; display: grid; place-items: center;
+      overflow: hidden; overscroll-behavior: none; user-select: none; -webkit-user-select: none;
+      font: 500 13px/1.3 -apple-system,BlinkMacSystemFont,"Segoe UI",sans-serif;
+    }
+    main { position: relative; width: min(100vw,177.77778vh); width: min(100vw,177.77778dvh); aspect-ratio: 16/9; overflow: hidden; }
+    canvas { display: block; width: 100%; height: 100%; cursor: grab; touch-action: none; }
+    canvas:active { cursor: grabbing; }
+    canvas:focus-visible { outline: 2px solid #ffce80; outline-offset: -2px; }
+    .handle {
+      position: absolute; transform: translate(-50%,-50%); width: 22px; height: 22px;
+      border: 1.5px solid #fff; border-radius: 50%; pointer-events: none;
+      background: #ffbf4655; box-shadow: 0 0 0 3px #17121a82;
+    }
+    .handle::after {
+      content: ""; width: 5px; height: 5px; background: #fff; position: absolute;
+      inset: 0; margin: auto; border-radius: 50%;
+    }
+    .handle.ink { width: 16px; height: 16px; border-color: #8deaf2; background: #4cdae24a; }
+    #hud {
+      position: fixed; bottom: max(16px,env(safe-area-inset-bottom)); width: min(726px,96vw);
+      display: grid; justify-items: center; gap: 10px; transition: opacity .25s;
+    }
+    #hud.idle:not(:focus-within):not(:hover) { opacity: 0; pointer-events: none; }
+    #tip { background: #0b0811ce; border-radius: 9px; padding: 6px 12px; text-align: center; font-size: 12px; pointer-events: none; }
+    #panel {
+      display: flex; align-items: center; gap: 10px; width: 100%; padding: 7px 10px;
+      background: #0c0a10e8; border: 1px solid #ffffff26; border-radius: 15px;
+      backdrop-filter: blur(16px); -webkit-backdrop-filter: blur(16px);
+      box-shadow: 0 5px 22px #0004;
+    }
+    button {
+      display: inline-grid; place-items: center; flex-shrink: 0; border: 0; color: #f4efe6;
+      padding: 0; background: none; border-radius: 8px; min-width: 35px; height: 35px;
+      font: inherit; cursor: pointer; touch-action: manipulation;
+    }
+    button:hover { background: #ffffff1c; }
+    button:focus-visible, input:focus-visible { outline: 2px solid #ffcf83; outline-offset: 2px; }
+    button[aria-pressed="true"] { background: #ffce84; color: #191519; }
+    button svg { width: 18px; height: 18px; stroke-width: 1.65; stroke-linejoin: round; stroke-linecap: round; stroke: currentColor; fill: none; }
+    #play svg { fill: currentColor; stroke: none; }
+    #play.playing .start, #play:not(.playing) .stop { display: none; }
+    output { flex: none; font: 12px/1 ui-monospace,monospace; color: #ddd7ce; min-width: 48px; }
+    #timeline { flex: 1; min-width: 20px; height: 25px; cursor: ew-resize; accent-color: #ffce84; margin: 0; }
+    .group { display: flex; gap: 2px; }
+    .group button { padding: 0 12px; }
+    #quality { min-width: 42px; font: 650 12px/1 ui-monospace,monospace; }
+    #quality[aria-pressed="true"] { background: #ffce841c; color: #ffce84; }
+    #quality[aria-pressed="false"] { color: #e0d9e4; }
+    .clean #hud, .clean .handle { display: none; }
+    .clean canvas { cursor: default; outline: none; }
+    @media(max-width:620px) {
+      #panel { flex-wrap: wrap; gap: 4px; justify-content: space-between; padding: 5px 8px; }
+      .group { width: 100%; order: 2; }
+      .group button { flex: 1; height: 36px; }
+      #timeline { min-width: 44px; }
+      #tip { font-size: 11px; background: none; }
+      #hud { bottom: max(9px,env(safe-area-inset-bottom)); gap: 6px; }
+    }
+    @media(max-height:520px) {
+      #tip { display: none; }
+      #hud { bottom: 6px; }
+      #panel { padding: 4px 8px; gap: 4px; }
+      .group button { padding: 0 8px; }
+    }
+    @media(prefers-reduced-motion:reduce) { #hud { transition: none; } }
+  </style>
+</head>
+<body>
+  <main>
+    <canvas id="scene" width="3840" height="2160" tabindex="0" aria-label="The Spot. Drag to move the figure. Shift-drag to change camera angle. Scroll to zoom."></canvas>
+    <span class="handle" hidden></span><span class="handle" hidden></span>
+    <span class="handle ink" hidden></span><span class="handle ink" hidden></span><span class="handle ink" hidden></span>
+  </main>
+  <section id="hud" aria-label="Animation controls">
+    <div id="tip">Drag to move · Shift-drag to turn · Scroll or pinch to zoom</div>
+    <div id="panel">
+      <button id="play" type="button" aria-label="Play" title="Play / pause (Space)">
+        <svg viewBox="0 0 20 20" aria-hidden="true"><path class="start" d="M4 2 18 10 4 18Z"/><path class="stop" d="M4 2h4v16H4zm8 0h4v16h-4z"/></svg>
+      </button>
+      <input type="range" min="0" max="27" step="1" id="timeline" aria-label="Animation frame">
+      <output for="timeline" id="readout">01 / 28</output>
+      <div class="group" role="group" aria-label="Drag mode">
+        <button type="button" data-mode="move" aria-pressed="true" title="Drag the figure (M)">Move</button>
+        <button type="button" data-mode="pose" aria-pressed="false" title="Drag a wrist or ink spot (P)">Pose</button>
+        <button type="button" data-mode="camera" aria-pressed="false" title="Turn the camera (C)">Camera</button>
+      </div>
+      <button id="quality" type="button" aria-pressed="false" aria-label="Lock live preview at 4K">4K</button>
+      <button id="reset" type="button" aria-label="Reset pose and camera" title="Reset pose and camera (R)">
+        <svg viewBox="0 0 20 20" aria-hidden="true"><path d="M3 9a7 7 0 1 1 1.5 5M3 3v6h6"/></svg>
+      </button>
+      <button id="full" type="button" aria-label="Toggle fullscreen" title="Fullscreen (F)">
+        <svg viewBox="0 0 20 20" aria-hidden="true"><path d="M3 8V3h5m4 0h5v5m0 4v5h-5m-4 0H3v-5"/></svg>
+      </button>
+    </div>
+  </section>
+  <script>
+  'use strict'
+  ;(() => {
+  /* BUNDLE */
+  })()
+  </script>
+</body>
+</html>
